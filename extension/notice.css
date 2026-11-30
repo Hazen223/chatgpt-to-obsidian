@@ -1,0 +1,32 @@
+#chat-to-vault-notice {
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  right: 20px !important;
+  bottom: 20px !important;
+  box-sizing: border-box !important;
+  max-width: min(460px, calc(100vw - 40px)) !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 12px 14px !important;
+  color: #f6f2ff !important;
+  background: #282337 !important;
+  border: 1px solid #65578a !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 28px #17142540 !important;
+  font: 14px/1.45 system-ui, sans-serif !important;
+}
+
+#chat-to-vault-notice button {
+  color: inherit !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  font-size: 18px !important;
+}
+
+#chat-to-vault-notice .chat-to-vault-open {
+  color: #d8c8ff !important;
+  text-decoration: underline !important;
+  white-space: nowrap !important;
+  font-size: 14px !important;
+}

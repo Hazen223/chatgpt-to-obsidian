@@ -1,0 +1,46 @@
+:root.chat-to-vault-picking,
+:root.chat-to-vault-picking * {
+  cursor: crosshair !important;
+}
+
+:root.chat-to-vault-picking iframe {
+  pointer-events: none !important;
+}
+
+#chat-to-vault-highlight,
+#chat-to-vault-picker-hint {
+  --fp-surface: light-dark(#ffffff, #1d1f23);
+  --fp-text: light-dark(#0d0e10, #f0f1f2);
+  --fp-accent: light-dark(#b753ff, #bb5cff);
+  --fp-shadow-2: 0 4px 16px light-dark(rgba(13, 14, 16, 0.1), rgba(0, 0, 0, 0.46));
+  --fp-radius-sm: 4px;
+  --fp-radius-md: 8px;
+  color-scheme: light dark;
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+  box-sizing: border-box;
+}
+
+#chat-to-vault-highlight {
+  inset: 0 auto auto 0 !important;
+  border-radius: var(--fp-radius-sm);
+  background: color-mix(in srgb, var(--fp-accent) 12%, transparent);
+  outline: 2px solid var(--fp-accent);
+  outline-offset: 8px;
+}
+
+#chat-to-vault-picker-hint {
+  left: 50% !important;
+  bottom: 20px !important;
+  transform: translateX(-50%);
+  padding: 8px 12px;
+  color: var(--fp-text);
+  background: var(--fp-surface);
+  border-radius: var(--fp-radius-md);
+  box-shadow: var(--fp-shadow-2);
+  font: 500 13px/1.5 "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  white-space: nowrap;
+}
+
+#chat-to-vault-highlight[hidden] { display: none !important; }
