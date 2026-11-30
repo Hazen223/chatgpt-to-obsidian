@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChatGPT to Obsidian",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "将当前 ChatGPT 对话与图表保存到本地 Obsidian Vault。",
   "permissions": ["storage"],
   "host_permissions": ["https://chatgpt.com/*", "http://127.0.0.1/*"],

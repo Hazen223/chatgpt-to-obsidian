@@ -10,24 +10,29 @@
 
 ## 安装
 
-需要 macOS、Safari、Obsidian、一个包含 `.obsidian` 的 Vault，以及 Python 3.9 或更新版本。
+需要 macOS、Safari、Obsidian 和 Python 3.9 或更新版本。安装前先在 Obsidian 中打开或创建一个 Vault，并用 `python3 --version` 检查 Python 版本。
 
-1. 从 [GitHub Releases](https://github.com/Hazen223/chatgpt-to-obsidian/releases) 下载并解压发行 ZIP。在终端进入解压目录，运行下列命令。首次安装会让你选 Vault，并在本机启动桥接服务。记下终端显示的扩展目录和连接密钥。
+1. 从 GitHub Releases 下载并解压 `chatgpt-to-obsidian-v*.zip`。在终端进入解压目录，运行下列命令。首次安装会让你选择含有 `.obsidian` 的 Vault 根目录，并启动本机桥接程序。保留终端窗口，以便第 3 步复制连接密钥。[下载最新发行包](https://github.com/Hazen223/chatgpt-to-obsidian/releases/latest)
 
    ```bash
    python3 bridge.py install
    ```
 
-2. 在 Safari「设置 → 高级」启用网页开发者功能，然后到「设置 → 开发者 → Add Temporary Extension」。在文件夹选择器按 `⌘⇧G`，输入 `~/Library/Application Support/ChatGPT to Obsidian/extension`，并选择该目录。
+2. 在 Safari「设置 → 高级」启用网页开发者功能，然后到「设置 → 开发者 → Add Temporary Extension」。在文件夹选择器按 `⌘⇧G`，粘贴下面的安装目录并选中它。
+
+   ```text
+   ~/Library/Application Support/ChatGPT to Obsidian/extension
+   ```
+
 3. 到 Safari「设置 → 扩展」，选中 ChatGPT to Obsidian 并打开扩展设置。粘贴连接密钥，点击「保存并测试连接」。按 Safari 提示授权 `chatgpt.com` 和本机地址 `127.0.0.1`。
-4. 打开或刷新一条 ChatGPT 对话。点击工具栏的文件夹图标，选目录并保存，看到「已存入 Obsidian」即可。
+4. 打开或刷新一条 ChatGPT 对话。点击工具栏的归档盒图标，选目录并保存，看到「已存入 Obsidian」即可。
 
 Safari 完全退出或满 24 小时后会移除临时扩展。再次试用时载入同一个安装目录。也可用下文的 Xcode 方法生成包含扩展的 macOS 应用。[Apple 的 Safari 临时扩展说明](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension)
 
 ### 更新和故障排查
 
 - 更新时从新版发行包再次运行 `python3 bridge.py install`。安装器会复用已有 Vault 和密钥，更新固定目录的扩展文件。到 Safari「设置 → 扩展」点「重新载入」，再刷新对话。若旧版是从解压目录载入的，从第 2 步改用固定安装目录。
-- 若连接失败，在 Safari 打开 `http://127.0.0.1:17361/health`。浏览器直接访问时显示「连接密钥无效」说明本机服务可达。回到扩展设置检查密钥，并确认 Safari 允许扩展访问该地址。若页面无法打开，重跑安装命令查看诊断。
+- 若连接失败，在解压目录运行 `python3 bridge.py status`。它会检查扩展文件、本地桥接连接和 Vault 访问情况，输出不含密钥。若检查通过，在 Safari 扩展设置中重新测试连接，并确认已授权扩展访问 `127.0.0.1`。
 
 ## 保存范围
 
@@ -60,4 +65,4 @@ python3 bridge.py uninstall
 
 导出只在点击保存后发生。对话正文、附件和来源链接经 `127.0.0.1:17361` 交给本机桥接程序，再写入所选 Vault。导出笔记包含对话内容和链接，分享笔记前请自行检查。Vault 的同步由你的 Obsidian 或系统设置管理。连接密钥由安装器在本机生成，保存在当前用户的应用支持目录与 Safari 扩展设置中。
 
-图标基于 Lucide 的 `folder-down`，许可随扩展打包。[Lucide 图标来源](https://lucide.dev/icons/folder-down) · [图标许可](extension/icons/LICENSE.lucide.txt)
+图标基于 Lucide 的 `archive`，许可随扩展打包。[Lucide 图标来源](https://lucide.dev/icons/archive) · [图标许可](extension/icons/LICENSE.lucide.txt)

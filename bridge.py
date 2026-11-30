@@ -409,6 +409,16 @@ def install(path, choose_vault=False):
     print(token)
 
 
+def status():
+    extension_manifest = SUPPORT / "extension" / "manifest.json"
+    if not CONFIG_FILE.is_file() or not extension_manifest.is_file():
+        raise ValueError("安装文件不完整。请先运行 python3 bridge.py install。")
+    settings = read_config()
+    version = json.loads(extension_manifest.read_text(encoding="utf-8"))["version"]
+    wait_for_bridge(settings["token"])
+    print(f"已安装扩展文件 {version} · 本地桥接已连接 · Vault 可访问")
+
+
 def uninstall():
     if sys.platform != "darwin":
         raise ValueError("卸载命令需要在 macOS 上运行。")
@@ -431,6 +441,7 @@ def main():
     installer = commands.add_parser("install", help="选择 Vault 并启动登录时运行的本地桥接程序")
     installer.add_argument("vault", nargs="?", help="Vault 根目录。首次安装时省略会弹出文件夹选择器")
     installer.add_argument("--choose-vault", action="store_true", help="重新打开 Vault 文件夹选择器")
+    commands.add_parser("status", help="检查已安装的扩展文件和本地桥接连接")
     commands.add_parser("serve", help="使用已保存的配置运行本地桥接程序")
     commands.add_parser("uninstall", help="移除本地桥接程序")
     args = parser.parse_args()
@@ -440,6 +451,8 @@ def main():
             if args.vault and args.choose_vault:
                 installer.error("请在 Vault 路径和 --choose-vault 中选择一种。")
             install(args.vault, args.choose_vault)
+        elif args.command == "status":
+            status()
         elif args.command == "uninstall":
             uninstall()
         else:
