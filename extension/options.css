@@ -1,4 +1,7 @@
-:root { font: 15px/1.55 system-ui, sans-serif; }
+:root {
+  --fp-settings-button-text: #e2e0e8;
+  font: 15px/1.55 system-ui, sans-serif;
+}
 body { margin: 0; background: Canvas; color: CanvasText; }
 main { max-width: 460px; padding: 44px 24px; margin: auto; }
 h1 { font-size: 24px; letter-spacing: -.03em; margin: 0 0 28px; }
@@ -16,7 +19,7 @@ input {
 }
 button {
   background: #5a3d94;
-  color: white;
+  color: var(--fp-settings-button-text);
   border: 0;
   border-radius: 7px;
   padding: 8px 12px;

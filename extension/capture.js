@@ -5,6 +5,8 @@ globalThis.ChatToVault = (() => {
   const assetLimit = 10 * 1024 * 1024;
   const totalLimit = 24 * 1024 * 1024;
   const mediaSelector = "img, svg, canvas, iframe";
+  // ChatGPT's designed cards can be HTML/CSS rather than an SVG or canvas.
+  const visualSelector = '[data-d-component="card"][data-d-has-border], [data-d-component="box"][data-d-has-border], [data-d-component="box"][data-d-direction="row"]';
   const skipSelector = [
     "script", "style", "noscript", "template", "[hidden]", "[inert]",
     "[aria-hidden='true']", "[data-testid='message-actions']", "textarea", "input", "select",
@@ -82,6 +84,16 @@ globalThis.ChatToVault = (() => {
     if (getComputedStyle(node).visibility !== "visible") return false;
 
     const rectangle = node.getBoundingClientRect();
+    if (node.matches(visualSelector)) {
+      if (rectangle.width < 200 || rectangle.height < 55) return false;
+      // A ChatGPT diagram card can contain an SVG <img> and a separate HTML
+      // legend. Capture their shared container, not just the image.
+      if (node.getAttribute("data-d-component") === "card") {
+        return !!node.querySelector('img[data-d-component="svg"], svg, canvas');
+      }
+      if (node.hasAttribute("data-d-has-border")) return true;
+      return node.querySelectorAll(":scope > [data-d-component]").length >= 2;
+    }
     const diagram = !!node.closest("[data-mermaid], .mermaid")
       || /mermaid|flowchart/i.test(node.id);
     if (node.localName === "svg" && !diagram) return rectangle.width >= 96 && rectangle.height >= 55;
@@ -237,11 +249,103 @@ globalThis.ChatToVault = (() => {
     });
   }
 
+  async function canvasSvg(canvas) {
+    const png = await canvasBlob(canvas);
+    const width = canvas.width;
+    const height = canvas.height;
+    if (!width || !height) throw new Error("Canvas unavailable");
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("width", width);
+    svg.setAttribute("height", height);
+    const image = document.createElementNS(svgNS, "image");
+    image.setAttribute("width", width);
+    image.setAttribute("height", height);
+    image.setAttribute("href", "data:image/png;base64," + await base64(png));
+    svg.append(image);
+    return new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
+  }
+
+  // Freeze computed layout into a self-contained SVG. The foreignObject contains
+  // only passive, allowlisted markup; no page scripts, links, or remote URLs.
+  const cardTags = new Set("div span p br b strong i em small sub sup code pre ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tfoot tr th td blockquote section article figure figcaption a".split(" "));
+  const layoutProperties = ("display position top right bottom left box-sizing width height min-width min-height max-width max-height " +
+    "margin margin-top margin-right margin-bottom margin-left padding padding-top padding-right padding-bottom padding-left " +
+    "border border-top border-right border-bottom border-left border-radius box-shadow background-color " +
+    "color opacity overflow overflow-x overflow-y font-family font-size font-weight font-style line-height letter-spacing " +
+    "text-align text-decoration text-transform white-space word-break overflow-wrap vertical-align " +
+    "flex flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content " +
+    "gap row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row transform transform-origin").split(" ");
+
+  async function cardSvg(root) {
+    const rect = root.getBoundingClientRect();
+    const width = Math.ceil(rect.width);
+    const height = Math.ceil(rect.height);
+    if (width < 1 || height < 1 || width > 10000 || height > 20000) throw new Error("Visual size unavailable");
+
+    async function copy(node) {
+      if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent);
+      if (node.nodeType !== Node.ELEMENT_NODE || node.matches(skipSelector)) return null;
+      const tag = node.localName;
+      if (tag === "canvas") {
+        const blob = await canvasBlob(node);
+        const img = document.createElementNS(htmlNS, "img");
+        img.setAttribute("src", "data:image/png;base64," + await base64(blob));
+        img.setAttribute("width", String(node.getBoundingClientRect().width));
+        img.setAttribute("height", String(node.getBoundingClientRect().height));
+        return img;
+      }
+      if (tag === "img") {
+        const blob = await imageBytes(node);
+        const img = document.createElementNS(htmlNS, "img");
+        img.setAttribute("src", `data:${blob.type};base64,` + await base64(blob));
+        const bounds = node.getBoundingClientRect();
+        img.setAttribute("width", String(bounds.width));
+        img.setAttribute("height", String(bounds.height));
+        return img;
+      }
+      if (tag === "svg") {
+        const blob = await cleanSvg(node, true);
+        const doc = new DOMParser().parseFromString(await blob.text(), "image/svg+xml");
+        return document.importNode(doc.documentElement, true);
+      }
+      if (node.namespaceURI !== htmlNS || !cardTags.has(tag)) {
+        if (tag === "iframe") throw new Error("Embedded view unavailable");
+        return null;
+      }
+      const output = document.createElementNS(htmlNS, tag === "a" ? "span" : tag);
+      const styles = getComputedStyle(node);
+      for (const property of layoutProperties) {
+        const value = styles.getPropertyValue(property).trim();
+        if (safeVisualValue(value)) output.style.setProperty(property, value);
+      }
+      for (const child of node.childNodes) {
+        const converted = await copy(child);
+        if (converted) output.append(converted);
+      }
+      return output;
+    }
+    const content = await copy(root);
+    if (!content) throw new Error("Visual unavailable");
+    content.style.margin = "0";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("width", width);
+    svg.setAttribute("height", height);
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    const foreign = document.createElementNS(svgNS, "foreignObject");
+    foreign.setAttribute("width", "100%");
+    foreign.setAttribute("height", "100%");
+    foreign.append(content);
+    svg.append(foreign);
+    return new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
+  }
+
   async function readMedia(node) {
+    if (node.matches(visualSelector)) return cardSvg(node);
     switch (node.localName) {
       case "svg": return cleanSvg(node, true);
       case "img": return imageBytes(node);
-      case "canvas": return canvasBlob(node);
+      case "canvas": return canvasSvg(node);
       default: throw new Error("Embedded view unavailable");
     }
   }
@@ -296,7 +400,14 @@ globalThis.ChatToVault = (() => {
     function render(node, wrapped = false) {
       if (node.nodeType === Node.TEXT_NODE) return markdownText(node.textContent);
       if (node.nodeType !== Node.ELEMENT_NODE) return "";
-      if (media.has(node)) return media.get(node);
+      if (media.has(node)) {
+        const captured = media.get(node);
+        if (captured !== null) return captured;
+        // A visual snapshot can fail (for example, an isolated iframe). Keep
+        // any readable child text and make the missing visual explicit.
+        return block("【未提取：图表或版式】") +
+          Array.from(node.childNodes, child => render(child)).join("");
+      }
       if (node.matches(skipSelector) || node.matches(mediaSelector)) return "";
       const children = () => Array.from(node.childNodes, child => render(child)).join("");
       const tag = node.tagName;
@@ -313,6 +424,14 @@ globalThis.ChatToVault = (() => {
       const mermaidSource = node.getAttribute("data-mermaid-source");
       if (mermaidSource && isMermaid(mermaidSource)) {
         return block(fenced(mermaidSource, "mermaid")) + children();
+      }
+      if (node.matches('[data-d-component="divider"]')) return block("---");
+      if (node.matches('[data-d-component][data-d-direction="row"], [data-d-component="box"][data-d-direction="col"]')) {
+        // ChatGPT lays out these components visually even when the HTML has no separating whitespace.
+        const row = node.getAttribute("data-d-direction") === "row";
+        const items = Array.from(node.childNodes, child => render(child, row).trim()).filter(Boolean);
+        const separator = row && items.every(item => !item.includes("\n")) ? " " : "\n\n";
+        return block(items.join(separator));
       }
       if (/^H[1-6]$/.test(tag)) return block("#".repeat(Number(tag[1])) + " " + children().trim());
       switch (tag) {
@@ -445,17 +564,20 @@ globalThis.ChatToVault = (() => {
 
     const group = "pre, table, figure, blockquote, ol, ul, dl, [data-mermaid-source], [data-mermaid], .mermaid, .katex-display";
     const block = "p, h1, h2, h3, h4, h5, h6, [data-user-message-copy], .whitespace-pre-wrap, .katex, math";
+    const card = '[data-d-component="box"][data-d-has-border]';
     return target => {
       let fragment;
       let atomic;
+      let borderedCard;
       for (let node = target; node; node = node.parentElement) {
         if (node.matches(group) && !node.closest(skipSelector)) atomic ||= node;
+        if (!borderedCard && node.matches(card) && !node.closest(skipSelector)) borderedCard = node;
         if (!fragment && (node.matches(block) || (node.matches(mediaSelector) && renderedMedia(node)))
           && !node.closest(skipSelector)) fragment = node;
 
         const role = turns.get(node);
         if (role) {
-          const root = atomic || fragment;
+          const root = atomic || borderedCard || fragment;
           if (root) return { role, root };
           if (!target.closest(skipSelector + ", button")) return { role, root: node };
           return null;
@@ -498,20 +620,28 @@ globalThis.ChatToVault = (() => {
     return text.replace(/\s+/g, " ").trim().slice(0, 85) || "ChatGPT 对话";
   }
 
-  async function capture(selection) {
+  async function capture(selection, latestOnly = false) {
     if (selection && !selection.root.isConnected) throw new Error("所选区域已变化，请重新选择。");
-    const turns = selection ? [selection] : await waitForTurns();
-    if (!turns.length) throw new Error("未识别到这页的对话消息。请刷新页面，等消息显示后再点保存。");
+    const conversation = selection ? [selection] : await waitForTurns();
+    if (!conversation.length) throw new Error("未读到消息，请刷新页面。");
+    // One reply can span multiple consecutive assistant blocks. A trailing prompt starts a new round.
+    const turns = latestOnly && !selection
+      ? conversation.slice(conversation.findLastIndex(turn => turn.role === "user"))
+      : conversation;
 
     const assets = [];
     let missing = 0;
     let bytes = 0;
     const nodes = turns.flatMap(({ root }) => {
-      const media = root.matches(mediaSelector) ? [root] : Array.from(root.querySelectorAll(mediaSelector));
-      return media.filter(renderedMedia);
+      const selector = mediaSelector + "," + visualSelector;
+      const candidates = root.matches(selector) ? [root, ...root.querySelectorAll(selector)]
+        : Array.from(root.querySelectorAll(selector));
+      const visuals = candidates.filter(node => node.matches(visualSelector) && renderedMedia(node));
+      return candidates.filter(node => renderedMedia(node) &&
+        !visuals.some(parent => parent !== node && parent.contains(node)));
     });
     const media = new Map();
-    const title = selection ? pageTitle(turns).slice(0, 173) + "（选段）" : pageTitle(turns).slice(0, 180);
+    const title = selection ? pageTitle(conversation).slice(0, 173) + "（选段）" : pageTitle(conversation).slice(0, 180);
     const created = new Date().toISOString();
     const source = location.origin + location.pathname;
 
@@ -527,7 +657,7 @@ globalThis.ChatToVault = (() => {
         if (!blob || !blob.size || blob.size > assetLimit || bytes + blob.size > totalLimit ||
           assets.length >= 96 || !imageTypes.has(blob.type)) {
           missing++;
-          media.set(node, block("【未提取：" + label + "】"));
+          media.set(node, node.matches(visualSelector) ? null : block("【未提取：" + label + "】"));
           continue;
         }
 

@@ -15,7 +15,6 @@
     "Helvetica Neue", Arial, sans-serif;
   --fp-font-sm: 12px;
   --fp-font-md: 13px;
-  --fp-font-lg: 15px;
   --fp-surface: light-dark(#ffffff, #1d1f23);
   --fp-surface-2: light-dark(#f1f2f3, #0d0e10);
   --fp-hover: light-dark(#f1f2f3, #24262b);
@@ -23,14 +22,14 @@
   --fp-text: light-dark(#0d0e10, #f0f1f2);
   --fp-text-dim: light-dark(#61666d, rgba(240, 241, 242, 0.62));
   --fp-text-quaternary: light-dark(#b4b8bd, rgba(240, 241, 242, 0.3));
-  --fp-brand: light-dark(#0d0e10, #f0f1f2);
-  --fp-on-brand: light-dark(#ffffff, #0d0e10);
-  --fp-accent: light-dark(#b753ff, #bb5cff);
+  --fp-brand: light-dark(#0d0e10, #c4c7cc);
+  --fp-on-brand: light-dark(#e9eaec, #0d0e10);
+  --fp-button-text: light-dark(#0d0e10, #d0d2d6);
+  --fp-secondary-button-bg: light-dark(#e8eaec, #151618);
+  --fp-focus-fill: color-mix(in srgb, var(--fp-pressed), var(--fp-text) 12%);
   --fp-bad: #f85a54;
   --fp-duration-fast: 140ms;
   --fp-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
-  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--fp-accent) 45%, transparent);
-  --focus-ring-inset: inset 0 0 0 2px color-mix(in srgb, var(--fp-accent) 45%, transparent);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -66,7 +65,7 @@ body {
   white-space: nowrap;
 }
 
-.unavailable a:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
+.unavailable a:focus-visible { outline: 0; background: var(--fp-focus-fill); }
 
 main {
   display: grid;
@@ -74,9 +73,23 @@ main {
   padding: var(--fp-sp-3);
 }
 
+.popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fp-sp-2);
+}
+
+.header-actions { display: flex; align-items: center; gap: var(--fp-sp-1); }
+
 h1 {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
   margin: 0;
-  font-size: var(--fp-font-lg);
+  padding: var(--fp-sp-1) var(--fp-sp-3);
+  border-radius: var(--fp-radius-md);
+  font-size: var(--fp-font-md);
   font-weight: 650;
   line-height: 1.35;
 }
@@ -102,7 +115,7 @@ button {
 
 button:disabled { cursor: default; }
 
-button:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
+button:focus-visible { outline: 0; }
 
 /* 位置条固定高度，路径正文独立截断。 */
 .location {
@@ -113,7 +126,11 @@ button:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
   min-width: 0;
   padding: var(--fp-sp-1);
   border-radius: var(--fp-radius-md);
+  background: var(--fp-surface-2);
+  transition: background-color var(--fp-duration-fast) var(--fp-ease-standard);
 }
+
+.location:has(.path:focus-visible) { background: var(--fp-focus-fill); }
 
 .icon-button {
   flex: none;
@@ -127,18 +144,29 @@ button:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 
 .icon-button:hover:not(:disabled) {
   background: var(--fp-pressed);
-  color: var(--fp-text);
+  color: var(--fp-button-text);
 }
 
 .icon-button:active:not(:disabled) { background: var(--fp-hover); }
+.icon-button[aria-pressed="true"]:not(:hover, :focus-visible) {
+  background: var(--fp-secondary-button-bg);
+  color: var(--fp-button-text);
+}
 .icon-button:disabled { color: var(--fp-text-quaternary); }
 .icon-button:focus-visible {
-  background: var(--fp-pressed);
-  color: var(--fp-text);
-  box-shadow: none;
+  background: var(--fp-focus-fill);
+  color: var(--fp-button-text);
 }
 
 svg { flex: none; width: 16px; height: 16px; }
+
+#scope, #pick { border-radius: var(--fp-radius-md); }
+#pick:not([aria-pressed="true"]):not(:hover) { background: transparent; color: var(--fp-text-dim); }
+#pick[aria-pressed="true"] { background: var(--fp-secondary-button-bg); color: var(--fp-button-text); }
+#pick:hover:not(:disabled) { background: var(--fp-pressed); color: var(--fp-button-text); }
+:root.keyboard-navigation #pick:focus-visible { background: var(--fp-focus-fill); color: var(--fp-button-text); }
+#scope[aria-pressed="true"] .scope-all,
+#scope[aria-pressed="false"] .scope-latest { display: none; }
 
 .path {
   flex: 1 1 auto;
@@ -154,10 +182,7 @@ svg { flex: none; width: 16px; height: 16px; }
   line-height: 1.4;
 }
 
-.path:focus-visible {
-  outline: 0;
-  box-shadow: var(--focus-ring-inset);
-}
+.path:focus-visible { outline: 0; }
 
 .path-parts {
   --path-current-weight: 600;
@@ -206,7 +231,7 @@ svg { flex: none; width: 16px; height: 16px; }
   height: 32px;
   padding-inline: var(--fp-sp-3) var(--fp-sp-2);
   border-radius: var(--fp-radius-sm);
-  color: var(--fp-text);
+  color: var(--fp-button-text);
   font-size: var(--fp-font-md);
   font-weight: 500;
   text-align: start;
@@ -224,10 +249,7 @@ svg { flex: none; width: 16px; height: 16px; }
 .folder:hover { background: var(--fp-hover); }
 .folder:active { background: var(--fp-pressed); }
 
-.folder:focus-visible {
-  background: var(--fp-hover);
-  box-shadow: var(--focus-ring-inset);
-}
+.folder:focus-visible { background: var(--fp-focus-fill); }
 
 .empty {
   position: absolute;
@@ -281,9 +303,8 @@ svg { flex: none; width: 16px; height: 16px; }
 .feedback {
   display: flex;
   flex: 1 1 auto;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--fp-sp-1) var(--fp-sp-2);
+  gap: var(--fp-sp-2);
   min-width: 0;
 }
 
@@ -296,21 +317,24 @@ svg { flex: none; width: 16px; height: 16px; }
 }
 
 #status {
+  height: 28px;
   min-width: 0;
   margin: 0;
+  padding-inline: var(--fp-sp-3);
   overflow: hidden;
+  border-radius: var(--fp-radius-md);
+  background: transparent;
   color: var(--fp-text-dim);
   font-size: var(--fp-font-sm);
-  line-height: 1.4;
+  line-height: 28px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+#status:empty { display: none; }
+
 #status[data-error] {
-  overflow: visible;
   color: var(--fp-text);
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 #status[data-error]::before {
@@ -325,18 +349,21 @@ svg { flex: none; width: 16px; height: 16px; }
 }
 
 .link {
+  display: grid;
+  place-items: center;
   flex: none;
   min-height: 28px;
   padding-inline: var(--fp-sp-2);
-  border-radius: var(--fp-radius-sm);
-  color: var(--fp-text);
+  border-radius: var(--fp-radius-md);
+  color: var(--fp-button-text);
   font-size: var(--fp-font-sm);
   font-weight: 550;
+  line-height: 1.4;
 }
 
-.link:hover { background: var(--fp-surface-2); }
-.link:active { background: var(--fp-pressed); }
-.link:focus-visible { box-shadow: var(--focus-ring-inset); }
+.link:hover:not(:disabled) { background: var(--fp-secondary-button-bg); }
+.link:active:not(:disabled) { background: var(--fp-pressed); }
+.link:focus-visible { background: var(--fp-focus-fill); }
 #pick:disabled { color: var(--fp-text-quaternary); }
 
 .actions {
@@ -357,13 +384,15 @@ svg { flex: none; width: 16px; height: 16px; }
 }
 
 .secondary {
-  background: var(--fp-surface-2);
-  color: var(--fp-text);
+  background: var(--fp-secondary-button-bg);
+  color: var(--fp-button-text);
 }
 
-.secondary:hover:not(:disabled) { background: var(--fp-pressed); }
-.secondary:active:not(:disabled) { background: var(--fp-pressed); }
-.secondary:disabled { background: var(--fp-surface-2); color: var(--fp-text-quaternary); }
+.secondary:hover:not(:disabled), .secondary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--fp-secondary-button-bg), var(--fp-button-text) 8%);
+}
+.secondary:focus-visible { background: var(--fp-focus-fill); }
+.secondary:disabled { color: var(--fp-text-quaternary); }
 
 .primary {
   background: var(--fp-brand);
@@ -371,7 +400,7 @@ svg { flex: none; width: 16px; height: 16px; }
   font-weight: 600;
 }
 
-.primary:hover:not(:disabled) {
+.primary:hover:not(:disabled), .primary:focus-visible {
   background: color-mix(in srgb, var(--fp-brand), var(--fp-on-brand) 10%);
 }
 
@@ -401,15 +430,12 @@ svg { flex: none; width: 16px; height: 16px; }
   .primary, .secondary, .link { border: 1px solid ButtonText; }
   .primary:disabled, .secondary:disabled { color: GrayText; }
   .skeleton { background: GrayText; opacity: 0.5; forced-color-adjust: none; }
-  button:focus-visible, .path:focus-visible, .unavailable a:focus-visible {
+  button:focus-visible, .location:has(.path:focus-visible), .unavailable a:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
-    box-shadow: none;
   }
   .folder:focus-visible, .link:focus-visible {
-    outline: 2px solid Highlight;
     outline-offset: -2px;
-    box-shadow: none;
   }
   .icon-button:focus-visible {
     outline: 0;

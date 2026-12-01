@@ -13,10 +13,13 @@ globalThis.ChatToVaultPicker = (pickRegion, onPick) => {
   hint.textContent = "点击要保存的区域，按 Esc 退出";
 
   const events = new AbortController();
-  const listen = (name, handler) => window.addEventListener(name, handler, {
-    capture: true, signal: events.signal
+  const lifecycle = new AbortController();
+  const observer = new MutationObserver(schedule);
+  const listen = (name, handler, signal = events.signal) => window.addEventListener(name, handler, {
+    capture: true, signal
   });
   let pointer;
+  let selectedRegion;
   let frame = 0;
 
   function findRegion(x, y) {
@@ -45,7 +48,11 @@ globalThis.ChatToVaultPicker = (pickRegion, onPick) => {
 
   function paint() {
     frame = 0;
-    const region = pointer && findRegion(...pointer);
+    if (selectedRegion && (location.href !== page || !selectedRegion.root.isConnected)) {
+      stop();
+      return;
+    }
+    const region = selectedRegion || (pointer && findRegion(...pointer));
     if (!region) {
       highlight.hidden = true;
       return;
@@ -66,12 +73,18 @@ globalThis.ChatToVaultPicker = (pickRegion, onPick) => {
     if (!frame) frame = requestAnimationFrame(paint);
   }
 
-  function stop() {
+  function stopPicking() {
     events.abort();
-    if (frame) cancelAnimationFrame(frame);
     document.documentElement.classList.remove("chat-to-vault-picking");
-    highlight.remove();
     hint.remove();
+  }
+
+  function stop() {
+    stopPicking();
+    lifecycle.abort();
+    observer.disconnect();
+    if (frame) cancelAnimationFrame(frame);
+    highlight.remove();
   }
 
   listen("pointermove", event => {
@@ -84,9 +97,9 @@ globalThis.ChatToVaultPicker = (pickRegion, onPick) => {
     pointer = null;
     schedule();
   });
-  listen("scroll", schedule);
-  listen("resize", schedule);
-  listen("pagehide", stop);
+  listen("scroll", schedule, lifecycle.signal);
+  listen("resize", schedule, lifecycle.signal);
+  listen("pagehide", stop, lifecycle.signal);
   listen("pointerdown", event => {
     if (!event.isTrusted || event.button !== 0) return;
     event.preventDefault();
@@ -98,7 +111,11 @@ globalThis.ChatToVaultPicker = (pickRegion, onPick) => {
     event.stopImmediatePropagation();
     const region = findRegion(event.clientX, event.clientY);
     if (!region) return;
-    stop();
+    selectedRegion = region;
+    stopPicking();
+    if (frame) cancelAnimationFrame(frame);
+    paint();
+    observer.observe(document.body, { childList: true, subtree: true });
     onPick(region);
   });
   listen("keydown", event => {

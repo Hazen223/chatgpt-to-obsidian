@@ -1,48 +1,76 @@
 "use strict";
 
 (() => {
+  if (globalThis.chatToVaultContentReady) return;
+  globalThis.chatToVaultContentReady = true;
   let running = false;
-  let closeTimer;
   let notice;
+  let noticeTimeout;
   let selection;
   let stopPicker;
 
-  function show(message, openURL = "", persistent = false) {
-    clearTimeout(closeTimer);
+  function dismissNotice() {
+    clearTimeout(noticeTimeout);
     notice?.remove();
+    notice = undefined;
+  }
+
+  function show(message, { tone = "info", detail = "", openURL = "" } = {}) {
+    dismissNotice();
     notice = document.createElement("aside");
     notice.id = "chat-to-vault-notice";
-    notice.setAttribute("role", "status");
-    notice.setAttribute("aria-live", "polite");
+    notice.dataset.tone = tone;
 
-    const text = document.createElement("span");
+    const copy = document.createElement("div");
+    copy.className = "chat-to-vault-copy";
+    copy.setAttribute("role", "status");
+    copy.setAttribute("aria-atomic", "true");
+    const text = document.createElement("strong");
     text.textContent = message;
-    notice.append(text);
+    text.title = message;
+    copy.append(text);
+    if (detail) {
+      const description = document.createElement("span");
+      description.textContent = detail;
+      description.title = detail;
+      copy.append(description);
+    }
+    notice.append(copy);
+
+    const actions = document.createElement("div");
+    actions.className = "chat-to-vault-actions";
 
     if (openURL.startsWith("obsidian://open?")) {
       const open = document.createElement("button");
       open.type = "button";
       open.className = "chat-to-vault-open";
-      open.textContent = "在 Obsidian 打开";
+      open.textContent = "打开笔记";
       open.addEventListener("click", event => {
         if (event.isTrusted) location.assign(openURL);
       });
-      notice.append(open);
+      actions.append(open);
     }
 
     const dismiss = document.createElement("button");
     dismiss.type = "button";
     dismiss.textContent = "×";
     dismiss.setAttribute("aria-label", "关闭提示");
-    dismiss.addEventListener("click", () => notice?.remove());
-    notice.append(dismiss);
+    dismiss.addEventListener("click", dismissNotice);
+    actions.append(dismiss);
+    notice.append(actions);
     document.body.append(notice);
-    if (!persistent) closeTimer = setTimeout(() => notice?.remove(), 18000);
+    noticeTimeout = setTimeout(dismissNotice, 3000);
+  }
+
+  function clearSelection() {
+    selection = undefined;
+    stopPicker?.();
+    stopPicker = undefined;
   }
 
   function getSelection() {
     if (selection && (selection.page !== location.href || !selection.region.root.isConnected)) {
-      selection = undefined;
+      clearSelection();
     }
     return selection;
   }
@@ -56,27 +84,27 @@
       // Keep the selection so the toolbar can reopen its directory chooser.
     }
     if (getSelection()?.region === region) {
-      show("已选中区域。点击工具栏扩展，选择保存目录。", "", true);
+      show("已选中。打开扩展选目录");
     }
   }
 
-  async function save(folder, region) {
+  async function save(folder, region, latestOnly) {
     running = true;
     show(region ? "正在保存选中区域…" : "正在保存对话…");
     try {
       const ready = await browser.runtime.sendMessage({ type: "check-bridge" });
       if (!ready?.ok) throw new Error(ready?.error || "未能确认本地桥接状态。");
 
-      const capture = await globalThis.ChatToVault.capture(region);
+      const capture = await globalThis.ChatToVault.capture(region, latestOnly);
       const result = await browser.runtime.sendMessage({ type: "write-capture", capture, folder });
       if (!result?.ok) throw new Error(result?.error || "写入 Vault 失败。");
 
       const warning = capture.missing ? `，${capture.missing} 项图像未能提取` : "";
       if (region) selection = undefined;
-      const scope = region ? "选中区域" : `${capture.turns} 条消息`;
-      show(`已存入 Obsidian · ${scope}${warning}`, result.open_url);
+      const scope = region ? "选中区域" : latestOnly ? "最后一轮" : `${capture.turns} 条消息`;
+      show("已存入 Obsidian", { tone: "success", detail: `${scope}${warning}`, openURL: result.open_url });
     } catch (error) {
-      show(error.message || "导出失败，请重试。");
+      show("导出失败", { tone: "error", detail: error.message || "请重试。" });
     } finally {
       running = false;
     }
@@ -90,43 +118,40 @@
       return;
     }
     if (message?.type === "clear-selection") {
-      if (getSelection()?.id === message.selectionId) {
-        selection = undefined;
-        notice?.remove();
+      if (selection && selection.id === message.selectionId) {
+        clearSelection();
+        dismissNotice();
       }
       respond({ ok: true });
       return;
     }
-    if (message?.type !== "capture-to-folder" && message?.type !== "pick-region") return;
+    const latestOnly = message?.type === "capture-latest-to-folder";
+    if (!latestOnly && message?.type !== "capture-to-folder" && message?.type !== "pick-region") return;
     if (running) {
-      respond({ accepted: false, error: "正在保存另一篇对话，请稍后再试。" });
+      respond({ accepted: false, error: "正在保存，请稍候" });
       return;
     }
     if (message.type === "pick-region") {
       const pickRegion = globalThis.ChatToVault.regionPicker();
       if (!pickRegion) {
-        respond({ accepted: false, error: "请打开一条对话并等消息显示后再选择。" });
+        respond({ accepted: false, error: "请先打开对话" });
         return;
       }
-      selection = undefined;
-      notice?.remove();
-      stopPicker?.();
-      stopPicker = globalThis.ChatToVaultPicker(pickRegion, region => {
-        stopPicker = undefined;
-        void openSelectionPopup(region);
-      });
+      clearSelection();
+      dismissNotice();
+      stopPicker = globalThis.ChatToVaultPicker(pickRegion, openSelectionPopup);
       respond({ accepted: true });
       return;
     }
     if (typeof message.folder !== "string") return;
     const chosen = getSelection();
     if (message.selectionId && chosen?.id !== message.selectionId) {
-      respond({ accepted: false, error: "选中的区域已变化，请重新选择。" });
+      respond({ accepted: false, error: "请重新选取" });
       return;
     }
     stopPicker?.();
     stopPicker = undefined;
     respond({ accepted: true });
-    void save(message.folder, message.selectionId ? chosen.region : undefined);
+    void save(message.folder, message.selectionId ? chosen.region : undefined, latestOnly);
   });
 })();

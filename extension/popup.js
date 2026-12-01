@@ -4,11 +4,13 @@ const DEFAULT_FOLDER = "ChatGPT";
 const CHATGPT_ORIGIN = "https://chatgpt.com";
 const LOADING_DELAY = 140;
 const ELLIPSIS = "…";
+const CONNECTION_HINT = "连接中断";
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const chooser = document.querySelector("#chooser");
 const unavailable = document.querySelector("#unavailable");
 const heading = document.querySelector("#heading");
+const scope = document.querySelector("#scope");
 const openChatGPT = document.querySelector("#open-chatgpt");
 const directory = document.querySelector("#directory");
 const pathLabel = document.querySelector("#path");
@@ -28,6 +30,7 @@ const save = document.querySelector("#save");
 
 let tabId;
 let selectionId;
+let latestOnly = false;
 let currentFolder = "";
 let pathNames = [];
 let loaded = false;
@@ -38,14 +41,26 @@ let activeRequest = 0;
 let loadingTimer = 0;
 let retryLoad = null;
 let keyboardMode = true;
+let chatReady = false;
+let connectionIssue;
 
-document.addEventListener("pointerdown", () => { keyboardMode = false; },
+document.addEventListener("pointerdown", () => {
+  keyboardMode = false;
+  document.documentElement.classList.remove("keyboard-navigation");
+},
   { capture: true, passive: true });
-document.addEventListener("keydown", () => { keyboardMode = true; }, true);
+document.addEventListener("keydown", event => {
+  keyboardMode = true;
+  document.documentElement.classList.add("keyboard-navigation");
+  if (event.key === "Escape" && selectionId && !cancel.disabled) {
+    event.preventDefault();
+    cancel.click();
+  }
+}, true);
 
-function setStatus(message = "", error = false) {
+function setStatus(message = "", error = false, detail = message) {
   status.textContent = message;
-  status.title = message;
+  status.title = detail;
   status.toggleAttribute("data-error", error);
 }
 
@@ -62,11 +77,12 @@ function clearLoadFeedback() {
 }
 
 function updateControls() {
-  const canSave = loaded && !pending && !saving && !picking;
+  const canSave = chatReady && loaded && !pending && !saving && !picking;
   save.disabled = !canSave;
   save.title = saving ? "正在保存" : pending ? "正在读取目录" : loaded ? "" : "请先选择目录";
   save.toggleAttribute("aria-busy", saving);
-  pick.disabled = saving || picking;
+  scope.disabled = saving || picking;
+  pick.disabled = !chatReady || saving || picking;
   cancel.disabled = saving || picking;
   up.disabled = saving || currentFolder === "";
   up.title = saving ? "正在保存" : (currentFolder ? "返回上一级" : "已在根目录");
@@ -78,6 +94,79 @@ function sendToChat(message) {
   return browser.tabs.sendMessage(tabId, message, { frameId: 0 });
 }
 
+async function connectToChat() {
+  try {
+    const context = await sendToChat({ type: "capture-context" });
+    if (typeof context?.hasConversation !== "boolean") throw new Error("No content receiver");
+    return context;
+  } catch {
+    // A style reinjection failure must not prevent recovery of the message listener.
+    await browser.scripting.insertCSS({ target: { tabId }, files: ["notice.css", "picker.css"] }).catch(() => {});
+    await browser.scripting.executeScript({ target: { tabId }, files: ["capture.js", "picker.js", "content.js"] });
+    const context = await sendToChat({ type: "capture-context" });
+    if (typeof context?.hasConversation !== "boolean") throw new Error("No content receiver");
+    return context;
+  }
+}
+
+function missingReceiver(error) {
+  return /receiving end does not exist|could not establish connection|no (?:content )?receiver|no receiving end|no listener/i
+    .test(String(error?.message || error));
+}
+
+async function sendAction(message) {
+  try {
+    return await sendToChat(message);
+  } catch (error) {
+    // Only retry a confirmed missing receiver. An ambiguous failure may happen
+    // after the page accepted a save, so retrying it could create a duplicate.
+    if (!missingReceiver(error)) throw error;
+    const context = await connectToChat();
+    if (selectionId && context.selectionId !== selectionId) {
+      return { accepted: false, error: "请重新选取" };
+    }
+    if (!context.hasConversation) return { accepted: false, error: "请先打开对话" };
+    chatReady = true;
+    return sendToChat(message);
+  }
+}
+
+function offerConnectionRetry(error) {
+  chatReady = false;
+  const permission = /permission|not allowed|access denied|cannot access|not authorized/i
+    .test(String(error?.message || error));
+  setStatus(permission ? "请允许访问" : CONNECTION_HINT, true,
+    permission ? "请在 Safari 扩展设置中允许访问 chatgpt.com。" : "页面连接中断，请重试。");
+  settings.hidden = true;
+  retry.hidden = false;
+  retryLoad = async () => {
+    retry.disabled = true;
+    setStatus("连接中…");
+    try {
+      const context = await connectToChat();
+      if (!context.hasConversation) throw new Error("请先打开对话");
+      if (selectionId && context.selectionId !== selectionId) {
+        selectionId = undefined;
+        pick.setAttribute("aria-pressed", "false");
+        scope.hidden = false;
+        heading.textContent = latestOnly ? "保存最后一轮" : "保存到 Obsidian";
+        setStatus("请重新选取", true);
+      } else {
+        setStatus("");
+      }
+      chatReady = true;
+      connectionIssue = undefined;
+      retry.hidden = true;
+    } catch (nextError) {
+      offerConnectionRetry(nextError);
+    } finally {
+      retry.disabled = false;
+      updateControls();
+    }
+  };
+  updateControls();
+}
+
 function armLoadingStatus(token) {
   stopLoadingTimer();
   loadingTimer = window.setTimeout(() => {
@@ -86,7 +175,7 @@ function armLoadingStatus(token) {
     if (!loaded) {
       pathPlaceholder.hidden = false;
       loading.hidden = false;
-      setStatus("正在读取目录…");
+      setStatus("读取目录…");
     } else {
       setStatus("读取中…");
     }
@@ -287,19 +376,23 @@ async function navigate(folder, options = {}) {
 
     render(target, result);
     if (target !== folder) {
-      setStatus(target === ""
-        ? "上次的目录不可用，已回到根目录。"
-        : "上次的目录不可用，已回到 " + DEFAULT_FOLDER + "。");
+      const fallback = target === "" ? "已回到根目录" : "已回到 " + DEFAULT_FOLDER;
+      setStatus(fallback, false, "上次目录不可用，" + fallback);
     } else {
       setStatus("");
     }
     updateControls();
+    if (connectionIssue) {
+      const error = connectionIssue;
+      connectionIssue = undefined;
+      offerConnectionRetry(error);
+    }
     if (shouldFocus) applyFocus(focus);
     return;
   }
 
   const needsSettings = !failed && !!result?.setup;
-  setStatus(failed ? "无法读取保存目录。" : (result?.error || "无法读取保存目录。"), true);
+  setStatus(needsSettings ? "检查密钥" : "目录不可读", true, result?.error);
   retry.hidden = needsSettings;
   settings.hidden = !needsSettings;
   updateControls();
@@ -352,6 +445,13 @@ settings.addEventListener("click", () => {
   void browser.runtime.openOptionsPage();
 });
 
+scope.addEventListener("click", () => {
+  latestOnly = !latestOnly;
+  scope.setAttribute("aria-pressed", String(latestOnly));
+  scope.title = latestOnly ? "最后一轮 · 切换为整段" : "整段对话 · 切换为最后一轮";
+  heading.textContent = latestOnly ? "保存最后一轮" : "保存到 Obsidian";
+});
+
 openChatGPT.addEventListener("click", async event => {
   event.preventDefault();
   await browser.tabs.create({ url: openChatGPT.href });
@@ -370,14 +470,14 @@ pick.addEventListener("click", async () => {
   picking = true;
   updateControls();
   try {
-    const reply = await sendToChat({ type: "pick-region" });
+    const reply = await sendAction({ type: "pick-region" });
     if (!reply?.accepted) {
-      setStatus(reply?.error || "请刷新 ChatGPT 页面后再选择。", true);
+      setStatus(reply?.error || CONNECTION_HINT, true);
       return;
     }
     window.close();
-  } catch {
-    setStatus("请允许扩展访问 chatgpt.com，然后刷新页面。", true);
+  } catch (error) {
+    offerConnectionRetry(error);
   } finally {
     picking = false;
     updateControls();
@@ -396,20 +496,24 @@ save.addEventListener("click", async () => {
 
   try {
     await browser.storage.local.set({ lastFolder: currentFolder });
-    const reply = await sendToChat({
-      type: "capture-to-folder",
+    const reply = await sendAction({
+      type: latestOnly ? "capture-latest-to-folder" : "capture-to-folder",
       folder: currentFolder,
       selectionId
     });
 
     if (!reply?.accepted) {
-      setStatus(reply?.error || "请刷新 ChatGPT 页面后重试。", true);
+      setStatus(reply?.error || "请检查保存结果", true);
       return;
     }
 
     window.close();
-  } catch {
-    setStatus("无法连接 ChatGPT，请刷新页面后重试。", true);
+  } catch (error) {
+    if (missingReceiver(error) || /permission|not allowed|access denied|cannot access|not authorized/i.test(String(error?.message || error))) {
+      offerConnectionRetry(error);
+    } else {
+      setStatus("请检查保存结果", true, "连接中断；保存可能已开始，请先检查是否已生成笔记。");
+    }
   } finally {
     saving = false;
     updateControls();
@@ -419,14 +523,16 @@ save.addEventListener("click", async () => {
 
 async function openChooser() {
   let context;
+  let connectionError;
   try {
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     if (tab?.url && new URL(tab.url).origin === CHATGPT_ORIGIN) {
       tabId = tab.id;
-      context = await sendToChat({ type: "capture-context" });
+      context = await connectToChat();
+      chatReady = true;
     }
-  } catch {
-    // A freshly reloaded extension may not be attached to an already-open tab.
+  } catch (error) {
+    connectionError = error;
   }
 
   if (tabId === undefined || context?.hasConversation === false) {
@@ -437,12 +543,16 @@ async function openChooser() {
   }
 
   selectionId = context?.selectionId;
+  pick.setAttribute("aria-pressed", String(!!selectionId));
+  scope.hidden = !!selectionId;
   if (selectionId) {
     heading.textContent = "保存选中区域";
-    pick.textContent = "重新选取";
+    pick.title = "重新选取区域";
+    pick.setAttribute("aria-label", "重新选取区域");
   }
   updateControls();
   const { lastFolder } = await browser.storage.local.get("lastFolder").catch(() => ({}));
+  connectionIssue = connectionError;
   await navigate(typeof lastFolder === "string" ? lastFolder : DEFAULT_FOLDER, { restore: true });
 }
 

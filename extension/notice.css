@@ -1,32 +1,120 @@
 #chat-to-vault-notice {
+  --fp-surface: light-dark(#ffffff, #1d1f23);
+  --fp-text: light-dark(#0d0e10, #f0f1f2);
+  --fp-text-dim: light-dark(#61666d, rgba(240, 241, 242, 0.62));
+  --fp-button-text: light-dark(#0d0e10, #d0d2d6);
+  --fp-hover: light-dark(#f1f2f3, #24262b);
+  --fp-pressed: light-dark(#e8eaec, #2a2c32);
+  --fp-accent: light-dark(#b753ff, #bb5cff);
+  --fp-ok: light-dark(#2ac864, #47cf79);
+  --fp-bad: #f85a54;
+  --fp-shadow-2: 0 4px 16px light-dark(rgba(13, 14, 16, 0.1), rgba(0, 0, 0, 0.46));
+  --fp-duration-fast: 140ms;
+  --fp-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --fp-notice-mark: var(--fp-accent);
+
+  color-scheme: light dark;
   position: fixed !important;
   z-index: 2147483647 !important;
   right: 20px !important;
   bottom: 20px !important;
   box-sizing: border-box !important;
-  max-width: min(460px, calc(100vw - 40px)) !important;
+  max-width: min(400px, calc(100% - 40px)) !important;
   display: flex !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
   gap: 12px !important;
-  padding: 12px 14px !important;
-  color: #f6f2ff !important;
-  background: #282337 !important;
-  border: 1px solid #65578a !important;
+  padding: 12px 16px !important;
+  color: var(--fp-text) !important;
+  background: var(--fp-surface) !important;
+  border: 0 !important;
   border-radius: 12px !important;
-  box-shadow: 0 8px 28px #17142540 !important;
-  font: 14px/1.45 system-ui, sans-serif !important;
+  box-shadow: var(--fp-shadow-2) !important;
+  font: 13px/1.5 "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
+#chat-to-vault-notice[data-tone="success"] { --fp-notice-mark: var(--fp-ok); }
+#chat-to-vault-notice[data-tone="error"] { --fp-notice-mark: var(--fp-bad); }
+
+#chat-to-vault-notice .chat-to-vault-copy {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline-start: 16px;
+}
+
+#chat-to-vault-notice .chat-to-vault-copy::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--fp-notice-mark);
+}
+
+#chat-to-vault-notice .chat-to-vault-copy :is(strong, span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#chat-to-vault-notice .chat-to-vault-copy strong {
+  font-weight: 600;
+}
+
+#chat-to-vault-notice .chat-to-vault-copy span {
+  margin-top: 4px;
+  color: var(--fp-text-dim);
+  font-size: 12px;
+}
+
+#chat-to-vault-notice .chat-to-vault-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 
 #chat-to-vault-notice button {
-  color: inherit !important;
+  appearance: none !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 8px !important;
   background: transparent !important;
+  color: var(--fp-text-dim) !important;
   cursor: pointer !important;
-  font-size: 18px !important;
+  font: 18px/1 -apple-system, BlinkMacSystemFont, sans-serif !important;
+  transition: background-color var(--fp-duration-fast) var(--fp-ease-standard);
+}
+
+#chat-to-vault-notice button:hover { background: var(--fp-hover) !important; }
+
+#chat-to-vault-notice button:focus-visible {
+  outline: 2px solid var(--fp-accent) !important;
+  outline-offset: 2px;
 }
 
 #chat-to-vault-notice .chat-to-vault-open {
-  color: #d8c8ff !important;
-  text-decoration: underline !important;
+  padding-inline: 12px !important;
+  background: var(--fp-pressed) !important;
+  color: var(--fp-button-text) !important;
   white-space: nowrap !important;
-  font-size: 14px !important;
+  font: 550 12px/1.4 "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
+#chat-to-vault-notice .chat-to-vault-open:hover {
+  background: color-mix(in srgb, var(--fp-pressed), var(--fp-button-text) 8%) !important;
+}
+
+@media (pointer: coarse) {
+  #chat-to-vault-notice button { min-width: 44px !important; min-height: 44px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #chat-to-vault-notice { --fp-duration-fast: 1ms; }
 }

@@ -8,7 +8,27 @@
 </head>
 <body>
   <main id="chooser">
-    <h1 id="heading">保存到 Obsidian</h1>
+    <header class="popup-header">
+      <h1 id="heading">保存到 Obsidian</h1>
+      <div class="header-actions">
+      <button id="pick" class="icon-button" type="button" aria-label="选取区域" aria-pressed="false" title="选取区域" disabled>
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.8 3.2c-.6-.3-1.1.2-.8.8l4.3 9c.3.6 1 .5 1.2-.1l.9-3.5 3.5-.9c.6-.2.7-.9.1-1.2L3.8 3.2Z"/>
+        </svg>
+      </button>
+      <button id="scope" class="icon-button" type="button" aria-label="仅保存最后一轮"
+              aria-pressed="false" title="整段对话 · 切换为最后一轮" hidden>
+        <svg class="scope-all" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+             stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.4 2.6h7.2a1 1 0 0 1 1 1v8.8a1 1 0 0 1-1 1H4.4a1 1 0 0 1-1-1V3.6a1 1 0 0 1 1-1z M5.8 6.1h4.4 M5.8 8.7h4.4 M5.8 11.3h2.6"/>
+        </svg>
+        <svg class="scope-latest" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+             stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.2 4.6a1.2 1.2 0 0 1 1.2-1.2h7.2a1.2 1.2 0 0 1 1.2 1.2v5a1.2 1.2 0 0 1-1.2 1.2H7.4L4.3 13v-2.2a1.2 1.2 0 0 1-1.1-1.2z"/>
+        </svg>
+      </button>
+      </div>
+    </header>
     <section id="directory" aria-label="保存目录" aria-busy="true">
       <div class="location">
         <button id="up" class="icon-button" type="button" aria-label="返回上一级" title="返回上一级" disabled>
@@ -34,11 +54,10 @@
       </div>
       <footer class="footer">
         <div class="footer-start">
-          <button id="pick" class="link" type="button" disabled>选取</button>
           <div class="feedback">
             <p id="status" role="status"></p>
             <button id="retry" class="link" type="button" hidden>重试</button>
-            <button id="settings" class="link" type="button" hidden>连接设置</button>
+            <button id="settings" class="link" type="button" hidden>去设置</button>
           </div>
         </div>
         <div class="actions">

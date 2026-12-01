@@ -27,14 +27,17 @@ async function bridgeRequest(endpoint, capture) {
   try {
     const response = await fetch(bridgeURL + endpoint, options);
     const result = await response.json();
+    if (response.status === 401 && result?.ok === false) {
+      return { ...result, setup: true };
+    }
     if (!response.ok && result.ok !== false) {
-      return { ok: false, error: "本地桥接程序返回了错误。" };
+      return { ok: false, error: "桥接响应异常。" };
     }
     return result;
   } catch {
     return {
       ok: false,
-      error: "无法连接本地桥接程序。确认桥接程序已启动，并允许 Safari 扩展访问 127.0.0.1。"
+      error: "请启动桥接并允许扩展访问 127.0.0.1。"
     };
   }
 }
@@ -68,6 +71,6 @@ browser.runtime.onMessage.addListener((message, sender, respond) => {
     return false;
   }
 
-  request.then(respond, () => respond({ ok: false, error: "扩展无法读取连接设置。" }));
+  request.then(respond, () => respond({ ok: false, error: "连接设置读取失败。" }));
   return true;
 });
